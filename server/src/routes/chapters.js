@@ -2041,11 +2041,14 @@ router.all('/stream/:chapter_id', async (req, res, next) => {
           new Set([dbKey, `${cleanId}.mp3`, `${cleanId}.opus`, `${cleanId}.wav`].filter(Boolean))
         );
         for (const key of candidates) {
-          const s3Obj = await storageService.getObjectStream({
-            bucketType: 'audio',
-            key,
-            range: req.method === 'HEAD' ? undefined : req.headers.range,
-          });
+          const s3Obj =
+            req.method === 'HEAD' && typeof storageService.headObject === 'function'
+              ? await storageService.headObject({ bucketType: 'audio', key })
+              : await storageService.getObjectStream({
+                  bucketType: 'audio',
+                  key,
+                  range: req.method === 'HEAD' ? undefined : req.headers.range,
+                });
           if (!s3Obj) continue;
 
           const ct = key.endsWith('.mp3')
@@ -2268,7 +2271,7 @@ router.get('/chapters/:id/progress', async (req, res) => {
         const pct =
           status === 'complete'
             ? 100
-            : Math.round(Number(row.progress_pct || 0) * 100);
+            : Math.max(0, Math.min(100, Math.round(Number(row.progress_pct || 0))));
         return res.json({
           chapter_id: id,
           status,
